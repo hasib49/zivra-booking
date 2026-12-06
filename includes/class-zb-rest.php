@@ -96,7 +96,7 @@ class ZB_Rest {
 		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
 			return new WP_Error( 'zb_date', 'Bad date', array( 'status' => 400 ) );
 		}
-		return rest_ensure_response( ZB_Availability::slots( (int) $r['service'], (int) $r['staff'], $date, $exclude ) );
+		return rest_ensure_response( ZB_Availability::slots( (int) $r['service'], (int) $r['staff'], $date, $exclude, true ) );
 	}
 
 	private static function ip() {

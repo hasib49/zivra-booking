@@ -14,6 +14,7 @@ class ZB_Updater {
 	const SLUG      = 'zivra-booking';
 	const CACHE_KEY = 'zb_update_info';
 	const BRANCH    = 'main';
+	const HOME      = 'https://zivradigital.com/zivra-booking';
 
 	public static function init() {
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'check' ) );
@@ -42,18 +43,16 @@ class ZB_Updater {
 			set_site_transient( self::CACHE_KEY, array(), HOUR_IN_SECONDS ); // Try again in an hour.
 			return array();
 		}
-		$notes = '';
-		$rd    = wp_remote_get( $base . 'readme.txt', array( 'timeout' => 10 ) );
+		$readme = '';
+		$rd     = wp_remote_get( $base . 'readme.txt', array( 'timeout' => 10 ) );
 		if ( ! is_wp_error( $rd ) && 200 === wp_remote_retrieve_response_code( $rd ) ) {
-			$body = wp_remote_retrieve_body( $rd );
-			$pos  = strpos( $body, '== Changelog ==' );
-			$notes = false !== $pos ? trim( substr( $body, $pos + 15 ) ) : '';
+			$readme = wp_remote_retrieve_body( $rd );
 		}
 		$info = array(
 			'version' => $m[1],
 			'package' => 'https://github.com/' . self::REPO . '/archive/refs/heads/' . self::BRANCH . '.zip',
-			'notes'   => $notes,
-			'url'     => 'https://github.com/' . self::REPO,
+			'readme'  => $readme,
+			'url'     => self::HOME,
 			'date'    => '',
 		);
 		set_site_transient( self::CACHE_KEY, $info, 6 * HOUR_IN_SECONDS );
@@ -91,26 +90,129 @@ class ZB_Updater {
 		return $transient;
 	}
 
+	/** Raw URL of a file kept in the plugin repository (used for the banner, icon and screenshots). */
+	private static function asset( $file ) {
+		return 'https://raw.githubusercontent.com/' . self::REPO . '/' . self::BRANCH . '/assets/' . $file;
+	}
+
+	/** Split a readme.txt into its "== Section ==" parts. */
+	private static function readme_parts( $body ) {
+		$out = array();
+		if ( ! $body || ! preg_match_all( '/^==\s*(.+?)\s*==\s*$/m', $body, $m, PREG_OFFSET_CAPTURE ) ) {
+			return $out;
+		}
+		foreach ( $m[0] as $i => $hit ) {
+			$start = $hit[1] + strlen( $hit[0] );
+			$end   = isset( $m[0][ $i + 1 ] ) ? $m[0][ $i + 1 ][1] : strlen( $body );
+			$out[ strtolower( $m[1][ $i ][0] ) ] = trim( substr( $body, $start, $end - $start ) );
+		}
+		return $out;
+	}
+
+	/** Turn readme markup (= headings =, * lists, **bold**, `code`, [text](url)) into the HTML the popup shows. */
+	private static function readme_html( $text ) {
+		$html  = '';
+		$list  = false;
+		$para  = array();
+		$flush = function () use ( &$para, &$html ) {
+			if ( $para ) {
+				$html .= '<p>' . implode( ' ', $para ) . '</p>';
+				$para  = array();
+			}
+		};
+		foreach ( preg_split( '/\R/', (string) $text ) as $line ) {
+			$line = trim( $line );
+			if ( '' === $line ) {
+				$flush();
+				if ( $list ) {
+					$html .= '</ul>';
+					$list  = false;
+				}
+				continue;
+			}
+			$safe = esc_html( $line );
+			$safe = preg_replace( '/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/', '<a href="$2" target="_blank" rel="noopener">$1</a>', $safe );
+			$safe = preg_replace( '/\*\*(.+?)\*\*/', '<strong>$1</strong>', $safe );
+			$safe = preg_replace( '/`(.+?)`/', '<code>$1</code>', $safe );
+			if ( preg_match( '/^=\s*(.+?)\s*=$/', $safe, $h ) ) {
+				$flush();
+				if ( $list ) {
+					$html .= '</ul>';
+					$list  = false;
+				}
+				$html .= '<h4>' . $h[1] . '</h4>';
+				continue;
+			}
+			if ( preg_match( '/^(\*|\d+\.)\s+(.*)$/', $safe, $li ) ) {
+				$flush();
+				if ( ! $list ) {
+					$html .= '<ul>';
+					$list  = true;
+				}
+				$html .= '<li>' . $li[2] . '</li>';
+				continue;
+			}
+			if ( $list ) {
+				$html .= '</ul>';
+				$list  = false;
+			}
+			$para[] = $safe;
+		}
+		$flush();
+		return $html . ( $list ? '</ul>' : '' );
+	}
+
 	/** "View details" popup on the Plugins page. */
 	public static function info( $res, $action, $args ) {
 		if ( 'plugin_information' !== $action || empty( $args->slug ) || self::SLUG !== $args->slug ) {
 			return $res;
 		}
-		$info = self::latest();
+		$info  = self::latest();
+		$body  = ! empty( $info['readme'] ) ? $info['readme'] : (string) @file_get_contents( ZB_DIR . 'readme.txt' ); // phpcs:ignore
+		$parts = self::readme_parts( $body );
+
+		$sections = array();
+		foreach ( array( 'description' => 'description', 'installation' => 'installation', 'frequently asked questions' => 'faq', 'changelog' => 'changelog' ) as $from => $to ) {
+			if ( ! empty( $parts[ $from ] ) ) {
+				$sections[ $to ] = self::readme_html( $parts[ $from ] );
+			}
+		}
+		if ( ! empty( $parts['screenshots'] ) ) {
+			$shots = '';
+			foreach ( preg_split( '/\R/', $parts['screenshots'] ) as $line ) {
+				if ( preg_match( '/^\s*(\d+)\.\s*(.+)$/', $line, $m ) ) {
+					$shots .= '<p><img src="' . esc_url( self::asset( 'screenshot-' . $m[1] . '.png' ) ) . '" alt="" style="max-width:100%;height:auto;border:1px solid #dcdcde;border-radius:6px"><br><em>' . esc_html( $m[2] ) . '</em></p>';
+				}
+			}
+			if ( $shots ) {
+				$sections['screenshots'] = $shots;
+			}
+		}
+		if ( empty( $sections['description'] ) ) {
+			$sections['description'] = '<p>Appointment booking for clinics, by Zivra Digital.</p>';
+		}
+
 		return (object) array(
-			'name'          => 'Zivra Booking',
-			'slug'          => self::SLUG,
-			'version'       => $info['version'] ?? ZB_VERSION,
-			'author'        => 'Zivra Digital',
-			'homepage'      => 'https://github.com/' . self::REPO,
-			'requires'      => '6.2',
-			'requires_php'  => '7.4',
-			'last_updated'  => $info['date'] ?? '',
-			'download_link' => $info['package'] ?? '',
-			'sections'      => array(
-				'description' => 'Appointment booking for clinics by Zivra Digital.',
-				'changelog'   => wpautop( esc_html( $info['notes'] ?? '' ) ),
+			'name'           => 'Zivra Booking',
+			'slug'           => self::SLUG,
+			'version'        => $info['version'] ?? ZB_VERSION,
+			'author'         => '<a href="https://zivradigital.com" target="_blank" rel="noopener">Zivra Digital</a>',
+			'author_profile' => 'https://zivradigital.com',
+			'homepage'       => self::HOME,
+			'requires'       => '6.2',
+			'tested'         => '7.1',
+			'requires_php'   => '7.4',
+			'last_updated'   => $info['date'] ?? '',
+			'download_link'  => $info['package'] ?? '',
+			'banners'        => array(
+				'low'  => self::asset( 'banner-772x250.png' ),
+				'high' => self::asset( 'banner-1544x500.png' ),
 			),
+			'icons'          => array(
+				'1x' => self::asset( 'icon-128x128.png' ),
+				'2x' => self::asset( 'icon-256x256.png' ),
+			),
+			'sections'       => $sections,
 		);
 	}
 

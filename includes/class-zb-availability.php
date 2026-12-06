@@ -103,10 +103,11 @@ class ZB_Availability {
 	}
 
 	/**
-	 * Free start times for one staff member.
-	 * @return string[] "H:i" times.
+	 * Every start time this staff member works, with a free/taken flag.
+	 * Times outside the opening hours, inside a break, or too soon to book are left out.
+	 * @return array "H:i" => bool is_free
 	 */
-	public static function staff_slots( $staff, $service, $date, $exclude_id = 0 ) {
+	public static function scan( $staff, $service, $date, $exclude_id = 0 ) {
 		if ( ! $staff || ! $service || ! self::date_in_range( $date ) ) {
 			return array();
 		}
@@ -120,9 +121,6 @@ class ZB_Availability {
 		$dur      = max( 5, (int) $service->duration );
 		$earliest = self::now()->modify( '+' . max( 0, (int) $s['min_notice_hours'] ) . ' hours' );
 		$busy     = self::busy( $staff->id, $date, $exclude_id );
-		if ( $win['break'] ) {
-			$busy[] = $win['break'];
-		}
 
 		$out = array();
 		for ( $t = $win['open']; $t < $win['close']; $t = $t->modify( "+$step minutes" ) ) {
@@ -131,44 +129,69 @@ class ZB_Availability {
 				continue;
 			}
 			$end_b = $t->modify( '+' . ( $dur + $buffer ) . ' minutes' );
-			$clash = false;
+			if ( $win['break'] && $t < $win['break'][1] && $end_b > $win['break'][0] ) {
+				continue; // lunch and the like: not a time the clinic ever offers, so do not show it.
+			}
+			$free = true;
 			foreach ( $busy as $b ) {
 				$b_end = $b[1]->modify( "+$buffer minutes" );
 				if ( $t < $b_end && $end_b > $b[0] ) {
-					$clash = true;
+					$free = false;
 					break;
 				}
 			}
-			if ( ! $clash ) {
-				$out[] = $t->format( 'H:i' );
-			}
+			$out[ $t->format( 'H:i' ) ] = $free;
 		}
 		return $out;
 	}
 
 	/**
-	 * Free times for a service, either for one staff member or for anyone who can do it.
-	 * @return array[] list of ['time' => 'H:i', 'staff' => int[]]
+	 * Free start times for one staff member.
+	 * @return string[] "H:i" times.
 	 */
-	public static function slots( $service_id, $staff_id, $date, $exclude_id = 0 ) {
+	public static function staff_slots( $staff, $service, $date, $exclude_id = 0 ) {
+		return array_keys( array_filter( self::scan( $staff, $service, $date, $exclude_id ) ) );
+	}
+
+	/**
+	 * Free times for a service, either for one staff member or for anyone who can do it.
+	 *
+	 * With $include_taken the list also holds times that are already booked, so the booking
+	 * form can grey them out instead of hiding them.
+	 *
+	 * @return array[] list of ['time' => 'H:i', 'staff' => int[], 'free' => bool]
+	 */
+	public static function slots( $service_id, $staff_id, $date, $exclude_id = 0, $include_taken = false ) {
 		$service = ZB_DB::service( $service_id );
 		if ( ! $service || ! $service->active ) {
 			return array();
 		}
 		$pool = $staff_id ? array_filter( array( ZB_DB::staff( $staff_id ) ) ) : ZB_DB::staff_for_service( $service_id );
 		$map  = array();
+		$all  = array();
 		foreach ( $pool as $st ) {
 			if ( ! $st->active ) {
 				continue;
 			}
-			foreach ( self::staff_slots( $st, $service, $date, $exclude_id ) as $time ) {
-				$map[ $time ][] = (int) $st->id;
+			foreach ( self::scan( $st, $service, $date, $exclude_id ) as $time => $free ) {
+				$all[ $time ] = true;
+				if ( $free ) {
+					$map[ $time ][] = (int) $st->id;
+				}
 			}
 		}
-		ksort( $map );
+		ksort( $all );
 		$out = array();
-		foreach ( $map as $time => $ids ) {
-			$out[] = array( 'time' => $time, 'staff' => $ids );
+		foreach ( array_keys( $all ) as $time ) {
+			$free = isset( $map[ $time ] );
+			if ( ! $free && ! $include_taken ) {
+				continue;
+			}
+			$out[] = array(
+				'time'  => $time,
+				'staff' => $free ? $map[ $time ] : array(),
+				'free'  => $free,
+			);
 		}
 		return $out;
 	}

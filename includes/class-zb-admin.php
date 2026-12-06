@@ -223,34 +223,60 @@ class ZB_Admin {
 			return;
 		}
 		list( $svn, $stn ) = self::names();
-		$t = ZB_Bookings::dt( $b );
-		echo '<p><a href="' . esc_url( self::url() ) . '">← All bookings</a></p><h1>' . esc_html( $b->name ) . ' <span class="zb-st zb-st-' . esc_attr( $b->status ) . '">' . esc_html( self::status_label( $b->status ) ) . '</span></h1>';
-		self::notice();
-		echo '<div class="zb-cols"><div class="zb-box"><h2>Details</h2><table class="form-table zb-dl">';
-		$rows = array(
-			'Booking ref' => $b->ref,
-			'When'        => wp_date( 'l j F Y', $t->getTimestamp(), ZB_Availability::tz() ) . ', ' . $t->format( 'H:i' ),
-			'Treatment'   => isset( $svn[ $b->service_id ] ) ? $svn[ $b->service_id ] : '?',
-			'With'        => isset( $stn[ $b->staff_id ] ) ? $stn[ $b->staff_id ] : '?',
-			'Phone'       => $b->phone,
-			'Email'       => $b->email,
-			'New patient' => $b->new_patient ? 'Yes' : 'No',
-			'Type'        => $b->patient_type,
-			'Patient notes' => $b->notes,
-			'Booked on'   => $b->created_at,
-		);
-		foreach ( $rows as $k => $v ) {
-			if ( '' === (string) $v ) {
-				continue;
-			}
-			echo '<tr><th>' . esc_html( $k ) . '</th><td>' . nl2br( esc_html( $v ) ) . '</td></tr>';
+		$t       = ZB_Bookings::dt( $b );
+		$tz      = ZB_Availability::tz();
+		$service = isset( $svn[ $b->service_id ] ) ? $svn[ $b->service_id ] : '—';
+		$doctor  = isset( $stn[ $b->staff_id ] ) ? $stn[ $b->staff_id ] : '—';
+		$mins    = max( 0, round( ( strtotime( $b->end_at ) - strtotime( $b->start_at ) ) / 60 ) );
+		$initial = strtoupper( mb_substr( trim( $b->name ), 0, 1 ) );
+		$when    = ZB_Availability::now()->setTime( 0, 0 );
+		$days    = (int) $when->diff( $t->setTime( 0, 0 ) )->format( '%r%a' );
+		$rel     = 0 === $days ? 'Today' : ( 1 === $days ? 'Tomorrow' : ( $days < 0 ? abs( $days ) . ' days ago' : 'In ' . $days . ' days' ) );
+
+		echo '<p class="zb-crumb"><a href="' . esc_url( self::url() ) . '">← All bookings</a></p>';
+		echo '<div class="zb-head"><span class="zb-face" aria-hidden="true">' . esc_html( $initial ) . '</span>';
+		echo '<div><h1 class="zb-name">' . esc_html( $b->name ) . '</h1><p class="zb-sub"><span class="zb-st zb-st-' . esc_attr( $b->status ) . '">' . esc_html( self::status_label( $b->status ) ) . '</span>';
+		echo '<span class="zb-ref">Ref ' . esc_html( $b->ref ) . '</span>';
+		if ( $b->new_patient ) {
+			echo '<span class="zb-tag">New patient</span>';
 		}
-		echo '</table><p class="zb-acts">';
+		echo '</p></div><p class="zb-head-contact">';
+		if ( $b->phone ) {
+			echo '<a class="button" href="tel:' . esc_attr( preg_replace( '/[^\d+]/', '', $b->phone ) ) . '">' . esc_html( $b->phone ) . '</a> ';
+		}
+		if ( $b->email ) {
+			echo '<a class="button" href="mailto:' . esc_attr( $b->email ) . '">' . esc_html( $b->email ) . '</a>';
+		}
+		echo '</p></div>';
+		self::notice();
+
+		echo '<div class="zb-cols"><div class="zb-box">';
+		echo '<div class="zb-when"><b>' . esc_html( wp_date( 'g:ia', $t->getTimestamp(), $tz ) ) . '</b><span>' . esc_html( wp_date( 'l j F Y', $t->getTimestamp(), $tz ) ) . ' · ' . esc_html( $rel ) . '</span></div>';
+		echo '<div class="zb-facts">';
+		$facts = array(
+			'Treatment' => $service,
+			'Doctor'    => $doctor,
+			'Length'    => $mins . ' min',
+			'Booked on' => wp_date( 'j M Y, H:i', ( new DateTimeImmutable( $b->created_at, $tz ) )->getTimestamp(), $tz ),
+		);
+		if ( $b->patient_type ) {
+			$facts['Appointment type'] = $b->patient_type;
+		}
+		foreach ( $facts as $k => $v ) {
+			echo '<div><dt>' . esc_html( $k ) . '</dt><dd>' . esc_html( $v ) . '</dd></div>';
+		}
+		echo '</div>';
+		if ( $b->notes ) {
+			echo '<div class="zb-quote"><small>What the patient told us</small><p>' . nl2br( esc_html( $b->notes ) ) . '</p></div>';
+		}
+		echo '<p class="zb-acts">';
 		if ( 'pending' === $b->status ) {
 			echo self::action_link( $b, 'confirmed', 'Approve booking', 'button button-primary' ) . ' '; // phpcs:ignore
 		}
 		if ( in_array( $b->status, array( 'pending', 'confirmed' ), true ) ) {
 			echo self::action_link( $b, 'completed', 'Mark attended', 'button' ) . ' ' . self::action_link( $b, 'no_show', 'Mark no-show', 'button' ) . ' ' . self::action_link( $b, 'cancelled', 'Cancel booking', 'button zb-red' ); // phpcs:ignore
+		} else {
+			echo '<span class="zb-empty">This booking is ' . esc_html( strtolower( self::status_label( $b->status ) ) ) . ', so there is nothing left to do.</span>';
 		}
 		echo '</p></div><div class="zb-box"><h2>Move to another time</h2>';
 		if ( in_array( $b->status, array( 'pending', 'confirmed' ), true ) ) {

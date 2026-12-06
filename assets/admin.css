@@ -41,3 +41,24 @@
 .zb-help li{margin-bottom:8px}
 @media(max-width:960px){.zb-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.zb-cols{grid-template-columns:1fr}.zb-cal{grid-template-columns:1fr}}
 .zb-img img[hidden]{display:none}
+
+/* single booking page */
+.zb-admin .zb-crumb{margin:6px 0 10px}
+.zb-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:18px 22px;max-width:1100px;margin:0 0 16px}
+.zb-face{width:54px;height:54px;border-radius:50%;background:#1d2327;color:#fff;display:grid;place-items:center;font-size:22px;font-weight:700;flex:none}
+.zb-head h1.zb-name{margin:0;padding:0;font-size:26px;line-height:1.2;font-weight:700}
+.zb-head .zb-sub{margin:6px 0 0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.zb-head .zb-ref{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;letter-spacing:.04em}
+.zb-head-contact{margin:0 0 0 auto;display:flex;gap:8px;flex-wrap:wrap}
+.zb-when{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:0 0 14px;border-bottom:1px solid #f0f0f1;margin-bottom:14px}
+.zb-when b{font-size:30px;line-height:1.1;font-weight:700}
+.zb-when span{color:#646970}
+.zb-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;margin:0 0 4px}
+.zb-facts dt{color:#646970;font-size:12px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.zb-facts dd{margin:0;font-size:15px;font-weight:600}
+.zb-quote{margin-top:16px;background:#f6f7f7;border-left:3px solid #c3c4c7;border-radius:0 8px 8px 0;padding:10px 14px}
+.zb-quote small{color:#646970;text-transform:uppercase;font-size:11px;letter-spacing:.05em}
+.zb-quote p{margin:4px 0 0}
+.zb-admin .zb-acts{margin-top:18px;padding-top:16px;border-top:1px solid #f0f0f1}
+.zb-admin .zb-box h2{margin-top:0}
+@media(max-width:782px){.zb-facts{grid-template-columns:1fr}.zb-head-contact{margin-left:0;width:100%}}

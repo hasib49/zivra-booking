@@ -33,7 +33,10 @@
     self.host.innerHTML = '<p class="zb-muted" aria-live="polite">Finding free days…</p>';
     return get('days', { service: self.o.service, staff: self.o.staff || 0, count: 28 }).then(function (days) {
       self.days = days;
-      var first = days.filter(function (x) { return x.free; })[0];
+      var free = days.filter(function (x) { return x.free; });
+      var want = free.filter(function (x) { return x.date === self.o.date; })[0];
+      var first = want || free[0];
+      self.pre = want ? self.o.time : '';
       self.render();
       if (first) self.pick(first.date); else self.host.querySelector('.zb-times').innerHTML = '<p class="zb-muted">No free times in the next few weeks. Please call us.</p>';
     }).catch(function (e) { self.host.innerHTML = '<p class="zb-err">' + esc(e.message) + '</p>'; });
@@ -57,19 +60,35 @@
     if (self.o.onChange) self.o.onChange();
     get('slots', { service: self.o.service, staff: self.o.staff || 0, date: date, ref: self.o.ref || '', key: self.o.key || '' }).then(function (slots) {
       if (self.date !== date) return;
-      if (!slots.length) { box.innerHTML = '<p class="zb-muted">No free times on this day. Please choose another day.</p>'; return; }
-      var groups = { Morning: [], Afternoon: [], Evening: [] };
-      slots.forEach(function (s) { var h = +s.time.slice(0, 2); self.staffFor[s.time] = s.staff; (h < 12 ? groups.Morning : h < 17 ? groups.Afternoon : groups.Evening).push(s.time); });
-      box.innerHTML = '<p class="zb-label">Free times on ' + esc(longDate(date)) + '</p>' + Object.keys(groups).filter(function (g) { return groups[g].length; }).map(function (g) {
-        return '<div class="zb-tgroup"><small>' + g + '</small><div class="zb-tgrid">' + groups[g].map(function (t) { return '<button type="button" class="zb-time" data-time="' + t + '" aria-pressed="false">' + t + '</button>'; }).join('') + '</div></div>';
-      }).join('');
-      box.querySelectorAll('.zb-time').forEach(function (b) {
+      if (!slots.length) { box.innerHTML = '<p class="zb-muted">We are closed on this day. Please choose another day.</p>'; return; }
+      var groups = { Morning: [], Afternoon: [], Evening: [] }, free = 0;
+      slots.forEach(function (s) {
+        var h = +s.time.slice(0, 2);
+        if (s.free !== false) { free++; self.staffFor[s.time] = s.staff; }
+        (h < 12 ? groups.Morning : h < 17 ? groups.Afternoon : groups.Evening).push(s);
+      });
+      var legend = '<ul class="zb-key"><li><i class="zb-k-open"></i>Free</li><li><i class="zb-k-on"></i>Your choice</li><li><i class="zb-k-taken"></i>Already booked</li></ul>';
+      box.innerHTML = '<div class="zb-thead"><p class="zb-label">Times on ' + esc(longDate(date)) + '</p>' + legend + '</div>' +
+        (free ? '' : '<p class="zb-note">Every time on this day is taken. Please pick another day.</p>') +
+        Object.keys(groups).filter(function (g) { return groups[g].length; }).map(function (g) {
+          return '<div class="zb-tgroup"><small>' + g + '</small><div class="zb-tgrid">' + groups[g].map(function (s) {
+            return s.free === false
+              ? '<button type="button" class="zb-time zb-taken" disabled aria-disabled="true" title="Already booked">' + s.time + '<small>Booked</small></button>'
+              : '<button type="button" class="zb-time" data-time="' + s.time + '" aria-pressed="false">' + s.time + '</button>';
+          }).join('') + '</div></div>';
+        }).join('');
+      box.querySelectorAll('.zb-time:not(.zb-taken)').forEach(function (b) {
         b.addEventListener('click', function () {
           self.time = b.dataset.time;
           box.querySelectorAll('.zb-time').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
           if (self.o.onChange) self.o.onChange();
         });
       });
+      if (self.pre) { // coming back to this step: keep the time they already chose
+        var again = box.querySelector('.zb-time[data-time="' + self.pre + '"]');
+        self.pre = '';
+        if (again) again.click();
+      }
     }).catch(function (e) { box.innerHTML = '<p class="zb-err">' + esc(e.message) + '</p>'; });
   };
 
@@ -96,14 +115,24 @@
     return s;
   };
   Booking.prototype.shell = function () {
-    this.root.innerHTML = '<ol class="zb-steps" aria-label="Booking steps">' + this.steps().map(function (s, i) { return '<li data-k="' + s.k + '"><span>' + (i + 1) + '</span>' + s.t + '</li>'; }).join('') + '</ol><div class="zb-body"></div><div class="zb-sum" hidden></div>';
+    var self = this;
+    this.root.innerHTML = '<ol class="zb-steps" aria-label="Booking steps">' + this.steps().map(function (s, i) {
+      return '<li data-k="' + s.k + '"><button type="button" disabled><span>' + (i + 1) + '</span>' + s.t + '</button></li>';
+    }).join('') + '</ol><div class="zb-body"></div><div class="zb-sum" hidden></div>';
     this.body = this.root.querySelector('.zb-body');
+    this.root.querySelectorAll('.zb-steps button').forEach(function (b) {
+      b.addEventListener('click', function () { self.go(+b.parentNode.dataset.k); });
+    });
   };
+  /* Steps already passed stay clickable, so the patient can go back and change an answer. */
   Booking.prototype.mark = function (k) {
-    var seen = false;
     this.root.querySelectorAll('.zb-steps li').forEach(function (li) {
-      var n = +li.dataset.k; li.classList.toggle('on', n === k); li.classList.toggle('done', n < k);
-      if (n === k) { li.setAttribute('aria-current', 'step'); seen = true; } else li.removeAttribute('aria-current');
+      var n = +li.dataset.k, btn = li.querySelector('button');
+      li.classList.toggle('on', n === k);
+      li.classList.toggle('done', n < k);
+      btn.disabled = n >= k;
+      if (n === k) { li.setAttribute('aria-current', 'step'); } else { li.removeAttribute('aria-current'); }
+      btn.title = n < k ? 'Go back and change this' : '';
     });
   };
   Booking.prototype.service = function () { var id = this.st.service; return this.cfg.services.filter(function (s) { return s.id === id; })[0]; };
@@ -139,8 +168,8 @@
     }
     if (k === 3) {
       this.body.innerHTML = '<h3>Pick a day and time</h3><div class="zb-pick"></div><div class="zb-nav"><button type="button" class="zb-back">Back</button><button type="button" class="zb-next zb-btn" disabled>Continue</button></div>';
-      var next = this.body.querySelector('.zb-next');
-      this.picker = new Picker(this.body.querySelector('.zb-pick'), { service: this.st.service, staff: this.st.staff, onChange: function () { next.disabled = !self.picker.time; self.summary(); } });
+      var next = this.body.querySelector('.zb-next'), had = this.picker || {};
+      this.picker = new Picker(this.body.querySelector('.zb-pick'), { service: this.st.service, staff: this.st.staff, date: had.date || '', time: had.time || '', onChange: function () { next.disabled = !self.picker.time; self.summary(); } });
       this.picker.load();
       this.body.querySelector('.zb-back').addEventListener('click', function () { self.go(self.cfg.staffStep ? 2 : 1); });
       next.addEventListener('click', function () { if (self.picker.time) self.go(4); });
