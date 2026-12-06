@@ -4,20 +4,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Updates from GitHub Releases.
- * To ship an update: raise ZB_VERSION, then publish a GitHub release tagged with the same number
- * (for example v1.0.2) with zivra-booking.zip attached. Sites see it within 6 hours.
+ * Updates from GitHub.
+ * To ship an update: raise the Version (plugin header and ZB_VERSION) and push to the main branch.
+ * Sites compare that number with their own and offer the update within 6 hours.
  */
 class ZB_Updater {
 
 	const REPO      = 'hasib49/zivra-booking';
 	const SLUG      = 'zivra-booking';
 	const CACHE_KEY = 'zb_update_info';
+	const BRANCH    = 'main';
 
 	public static function init() {
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'check' ) );
 		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 20, 3 );
-		add_filter( 'upgrader_post_install', array( __CLASS__, 'fix_folder' ), 10, 3 );
+		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'clear' ), 10, 2 );
 		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_link' ), 10, 2 );
 		add_action( 'admin_init', array( __CLASS__, 'manual_check' ) );
@@ -27,34 +28,31 @@ class ZB_Updater {
 		return plugin_basename( ZB_FILE );
 	}
 
-	/** Latest release from GitHub, cached for 6 hours. */
+	/** Latest version on GitHub (read from the plugin header on the main branch), cached for 6 hours. */
 	public static function latest( $force = false ) {
 		$cached = get_site_transient( self::CACHE_KEY );
 		if ( ! $force && is_array( $cached ) ) {
 			return $cached;
 		}
-		$r = wp_remote_get( 'https://api.github.com/repos/' . self::REPO . '/releases/latest', array(
-			'timeout' => 10,
-			'headers' => array( 'Accept' => 'application/vnd.github+json', 'User-Agent' => 'Zivra-Booking/' . ZB_VERSION ),
-		) );
-		if ( is_wp_error( $r ) || 200 !== wp_remote_retrieve_response_code( $r ) ) {
+		$base = 'https://raw.githubusercontent.com/' . self::REPO . '/' . self::BRANCH . '/';
+		$r    = wp_remote_get( $base . 'zivra-booking.php', array( 'timeout' => 10, 'headers' => array( 'User-Agent' => 'Zivra-Booking/' . ZB_VERSION ) ) );
+		if ( is_wp_error( $r ) || 200 !== wp_remote_retrieve_response_code( $r ) || ! preg_match( '/^[ \t\/*#@]*Version:\s*([0-9.]+)/mi', wp_remote_retrieve_body( $r ), $m ) ) {
 			set_site_transient( self::CACHE_KEY, array(), HOUR_IN_SECONDS ); // Try again in an hour.
 			return array();
 		}
-		$j       = json_decode( wp_remote_retrieve_body( $r ), true );
-		$package = '';
-		foreach ( (array) ( $j['assets'] ?? array() ) as $a ) {
-			if ( isset( $a['name'], $a['browser_download_url'] ) && preg_match( '/\.zip$/i', $a['name'] ) ) {
-				$package = $a['browser_download_url'];
-				break;
-			}
+		$notes = '';
+		$rd    = wp_remote_get( $base . 'readme.txt', array( 'timeout' => 10 ) );
+		if ( ! is_wp_error( $rd ) && 200 === wp_remote_retrieve_response_code( $rd ) ) {
+			$body = wp_remote_retrieve_body( $rd );
+			$pos  = strpos( $body, '== Changelog ==' );
+			$notes = false !== $pos ? trim( substr( $body, $pos + 15 ) ) : '';
 		}
 		$info = array(
-			'version' => ltrim( (string) ( $j['tag_name'] ?? '' ), 'vV' ),
-			'package' => $package,
-			'notes'   => (string) ( $j['body'] ?? '' ),
-			'url'     => (string) ( $j['html_url'] ?? '' ),
-			'date'    => (string) ( $j['published_at'] ?? '' ),
+			'version' => $m[1],
+			'package' => 'https://github.com/' . self::REPO . '/archive/refs/heads/' . self::BRANCH . '.zip',
+			'notes'   => $notes,
+			'url'     => 'https://github.com/' . self::REPO,
+			'date'    => '',
 		);
 		set_site_transient( self::CACHE_KEY, $info, 6 * HOUR_IN_SECONDS );
 		return $info;
@@ -106,18 +104,20 @@ class ZB_Updater {
 		);
 	}
 
-	/** Make sure the updated plugin always lands in /zivra-booking/ (GitHub zips can use other folder names). */
-	public static function fix_folder( $response, $extra, $result ) {
+	/** GitHub zips unpack as "zivra-booking-main". Rename so the update replaces the right folder. */
+	public static function fix_folder( $source, $remote_source, $upgrader, $extra = array() ) {
 		if ( empty( $extra['plugin'] ) || self::basename() !== $extra['plugin'] ) {
-			return $response;
+			return $source;
 		}
 		global $wp_filesystem;
-		$want = trailingslashit( WP_PLUGIN_DIR ) . self::SLUG;
-		if ( isset( $result['destination'] ) && untrailingslashit( $result['destination'] ) !== $want && $wp_filesystem ) {
-			$wp_filesystem->move( $result['destination'], $want, true );
-			$result['destination'] = $want;
+		$want = trailingslashit( $remote_source ) . self::SLUG . '/';
+		if ( trailingslashit( $source ) === $want || ! $wp_filesystem ) {
+			return $source;
 		}
-		return $result;
+		if ( $wp_filesystem->move( $source, $want, true ) ) {
+			return $want;
+		}
+		return new WP_Error( 'zb_rename', 'Could not prepare the Zivra Booking update folder.' );
 	}
 
 	public static function clear( $upgrader, $opts ) {

@@ -10,8 +10,10 @@ Appointment booking plugin for WordPress clinics, by Zivra Digital.
 - Shortcodes `[zivra_booking]`, `[zivra_manage]` and an Elementor widget
 
 ## Releasing an update
-1. Raise the version in `zivra-booking.php` (header and `ZB_VERSION`).
-2. Zip the `zivra-booking` folder as `zivra-booking.zip`.
-3. Publish a GitHub release tagged `v<version>` with the zip attached.
+1. Raise the version in `zivra-booking.php` (the `Version:` header and `ZB_VERSION`).
+2. Add a line under `== Changelog ==` in `readme.txt`.
+3. Push to `main`.
 
-Sites check for updates every 6 hours (or use "Check for updates" on the Plugins page).
+Client sites read the version from `main`, show "Update available" within 6 hours
+(or straight away with "Check for updates" on the Plugins page), and install it from the branch zip.
+Only push to `main` when the code is ready for every client.

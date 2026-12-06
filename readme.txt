@@ -29,7 +29,7 @@ Appointment booking for clinics, made by Zivra Digital.
 
 == Changelog ==
 = 1.0.1 =
-* Updates straight from GitHub (Plugins page shows "Update available").
+* Updates straight from GitHub: push a higher version to main and sites offer the update.
 * Three demo doctors with photos are added even when the zip replaces an older copy.
 * "Staff" is now called "Doctors".
 
