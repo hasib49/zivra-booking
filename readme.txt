@@ -4,7 +4,7 @@ Tags: booking, appointments, dentist, clinic, calendar
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 
 Appointment booking for clinics, made by Zivra Digital.
@@ -28,6 +28,9 @@ Appointment booking for clinics, made by Zivra Digital.
 5. Send a test email from Settings → Emails.
 
 == Changelog ==
+= 1.0.2 =
+* The "Enable auto-updates" switch now shows on the Plugins page straight away.
+
 = 1.0.1 =
 * Updates straight from GitHub: push a higher version to main and sites offer the update.
 * Three demo doctors with photos are added even when the zip replaces an older copy.

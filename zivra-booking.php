@@ -3,8 +3,8 @@
  * Plugin Name:       Zivra Booking
  * Plugin URI:        https://github.com/hasib49/zivra-booking
  * Update URI:        https://github.com/hasib49/zivra-booking
- * Description:       Appointment booking for clinics: services, staff, opening hours, live free slots, email confirmations and reminders, a no-login "manage booking" link, and a staff dashboard. Use the [zivra_booking] shortcode or the Elementor widget.
- * Version:           1.0.1
+ * Description:       Appointment booking for clinics: services, doctors, opening hours, live free slots, email confirmations and reminders, a no-login "manage booking" link, and a staff dashboard. Use the [zivra_booking] shortcode or the Elementor widget.
+ * Version:           1.0.2
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Zivra Digital
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ZB_VERSION', '1.0.1' );
+define( 'ZB_VERSION', '1.0.2' );
 define( 'ZB_FILE', __FILE__ );
 define( 'ZB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ZB_URL', plugin_dir_url( __FILE__ ) );

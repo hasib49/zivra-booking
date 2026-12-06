@@ -17,6 +17,8 @@ class ZB_Updater {
 
 	public static function init() {
 		add_filter( 'pre_set_site_transient_update_plugins', array( __CLASS__, 'check' ) );
+		// Also when WordPress reads its saved update list, so the auto-update switch shows straight away.
+		add_filter( 'site_transient_update_plugins', array( __CLASS__, 'check' ) );
 		add_filter( 'plugins_api', array( __CLASS__, 'info' ), 20, 3 );
 		add_filter( 'upgrader_source_selection', array( __CLASS__, 'fix_folder' ), 10, 4 );
 		add_action( 'upgrader_process_complete', array( __CLASS__, 'clear' ), 10, 2 );
@@ -60,7 +62,13 @@ class ZB_Updater {
 
 	public static function check( $transient ) {
 		if ( ! is_object( $transient ) ) {
-			return $transient;
+			$transient = (object) array( 'response' => array(), 'no_update' => array(), 'checked' => array() );
+		}
+		if ( ! isset( $transient->response ) || ! is_array( $transient->response ) ) {
+			$transient->response = array();
+		}
+		if ( ! isset( $transient->no_update ) || ! is_array( $transient->no_update ) ) {
+			$transient->no_update = array();
 		}
 		$info = self::latest();
 		$item = (object) array(
@@ -75,7 +83,9 @@ class ZB_Updater {
 			$item->new_version = $info['version'];
 			$item->package     = $info['package'];
 			$transient->response[ self::basename() ] = $item;
+			unset( $transient->no_update[ self::basename() ] );
 		} else {
+			unset( $transient->response[ self::basename() ] );
 			$transient->no_update[ self::basename() ] = $item; // Lets WordPress show the auto-update toggle.
 		}
 		return $transient;
