@@ -92,9 +92,9 @@
     }).catch(function (e) { box.innerHTML = '<p class="zb-err">' + esc(e.message) + '</p>'; });
   };
 
-  /* ---------- booking form ---------- */
+  /* ---------- booking form: one page, numbered sections, live summary ---------- */
   function Booking(root) {
-    this.root = root; this.st = { service: null, staff: 0 }; this.cfg = null;
+    this.root = root; this.st = { service: null, staff: null }; this.cfg = null;
   }
   Booking.prototype.start = function () {
     var self = this;
@@ -102,135 +102,182 @@
       self.cfg = cfg;
       if (!cfg.services.length) { self.root.innerHTML = '<p class="zb-muted">Online booking is not open yet. Please call us.</p>'; return; }
       var pre = self.root.dataset.service, preStaff = +self.root.dataset.staff || 0;
-      var match = cfg.services.filter(function (s) { return s.slug === pre || String(s.id) === pre; })[0];
+      self.locked = !!preStaff;                      // widget pinned to one doctor
       if (preStaff) self.st.staff = preStaff;
       self.shell();
-      if (match) self.chooseService(match.id, true); else self.go(1);
+      var match = cfg.services.filter(function (s) { return s.slug === pre || String(s.id) === pre; })[0];
+      if (match) self.chooseService(match.id, true);
     }).catch(function (e) { self.root.innerHTML = '<p class="zb-err">' + esc(e.message) + '</p>'; });
-  };
-  Booking.prototype.steps = function () {
-    var s = [{ k: 1, t: 'Treatment' }];
-    if (this.cfg.staffStep) s.push({ k: 2, t: 'Who' });
-    s.push({ k: 3, t: 'Day and time' }, { k: 4, t: 'Your details' });
-    return s;
-  };
-  Booking.prototype.shell = function () {
-    var self = this;
-    this.root.innerHTML = '<ol class="zb-steps" aria-label="Booking steps">' + this.steps().map(function (s, i) {
-      return '<li data-k="' + s.k + '"><button type="button" disabled><span>' + (i + 1) + '</span>' + s.t + '</button></li>';
-    }).join('') + '</ol><div class="zb-body"></div><div class="zb-sum" hidden></div>';
-    this.body = this.root.querySelector('.zb-body');
-    this.root.querySelectorAll('.zb-steps button').forEach(function (b) {
-      b.addEventListener('click', function () { self.go(+b.parentNode.dataset.k); });
-    });
-  };
-  /* Steps already passed stay clickable, so the patient can go back and change an answer. */
-  Booking.prototype.mark = function (k) {
-    this.root.querySelectorAll('.zb-steps li').forEach(function (li) {
-      var n = +li.dataset.k, btn = li.querySelector('button');
-      li.classList.toggle('on', n === k);
-      li.classList.toggle('done', n < k);
-      btn.disabled = n >= k;
-      if (n === k) { li.setAttribute('aria-current', 'step'); } else { li.removeAttribute('aria-current'); }
-      btn.title = n < k ? 'Go back and change this' : '';
-    });
   };
   Booking.prototype.service = function () { var id = this.st.service; return this.cfg.services.filter(function (s) { return s.id === id; })[0]; };
   Booking.prototype.staffObj = function (id) { return this.cfg.staff.filter(function (s) { return s.id === id; })[0]; };
-  Booking.prototype.summary = function () {
-    var sv = this.service(), el = this.root.querySelector('.zb-sum');
-    if (!sv) { el.hidden = true; return; }
-    var parts = ['<b>' + esc(sv.name) + '</b>' + (sv.price ? ' · ' + esc(sv.price) : '') + ' · ' + sv.duration + ' min'];
-    if (this.cfg.staffStep) { var stf = this.st.staff ? this.staffObj(this.st.staff) : null; parts.push(stf ? esc(stf.name) : 'Anyone available'); }
-    if (this.picker && this.picker.date && this.picker.time) parts.push(esc(longDate(this.picker.date)) + ', ' + this.picker.time);
-    el.innerHTML = parts.join('<i>·</i>'); el.hidden = false;
+  Booking.prototype.needStaff = function () { return this.cfg.staffStep && !this.locked; };
+
+  Booking.prototype.shell = function () {
+    var self = this, n = 0;
+    function head(title) { n++; return '<h3><span class="zb-num">' + n + '</span>' + title + '</h3>'; }
+    var html = '<div class="zb-grid"><div class="zb-main">' +
+      '<section class="zb-sec" data-sec="service">' + head('Choose a treatment') + '<div class="zb-svcs"></div></section>' +
+      (this.needStaff() ? '<section class="zb-sec" data-sec="staff">' + head('Who would you like to see?') + '<div class="zb-staff"></div></section>' : '') +
+      '<section class="zb-sec" data-sec="when">' + head('Pick a date and time') + '<div class="zb-pick"></div></section>' +
+      '<section class="zb-sec" data-sec="you">' + head('Your details') + '<div class="zb-formwrap"></div></section>' +
+      '</div><aside class="zb-side"><div class="zb-sidecard"><h4>Your booking</h4><dl class="zb-srows"></dl><p class="zb-sidehint"></p></div></aside></div>';
+    this.root.innerHTML = html;
+    this.el = {
+      svcs: this.root.querySelector('.zb-svcs'),
+      staff: this.root.querySelector('.zb-staff'),
+      pick: this.root.querySelector('.zb-pick'),
+      form: this.root.querySelector('.zb-formwrap'),
+      rows: this.root.querySelector('.zb-srows'),
+      hint: this.root.querySelector('.zb-sidehint')
+    };
+    this.el.svcs.innerHTML = this.cfg.services.map(function (s) {
+      return '<button type="button" class="zb-svc" data-id="' + s.id + '" aria-pressed="false"><span class="zb-svc-t"><b>' + esc(s.name) + '</b><small>' + s.duration + ' min' + (s.price ? ' · ' + esc(s.price) : '') + '</small></span></button>';
+    }).join('');
+    this.el.svcs.querySelectorAll('.zb-svc').forEach(function (b) {
+      b.addEventListener('click', function () { self.chooseService(+b.dataset.id); });
+    });
+    this.lock('staff', 'Pick a treatment first');
+    this.lock('when', 'Pick a treatment first');
+    this.form();
+    this.summary();
   };
-  Booking.prototype.focusTop = function () {
-    var h = this.body.querySelector('h3'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
-    var r = this.root.getBoundingClientRect(); if (r.top < 0) this.root.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  Booking.prototype.lock = function (sec, why) {
+    var box = this.root.querySelector('[data-sec="' + sec + '"]');
+    if (!box) return;
+    box.classList.add('zb-off');
+    box.querySelector('div').innerHTML = '<p class="zb-muted">' + esc(why) + '</p>';
   };
-  Booking.prototype.go = function (k) {
-    var self = this; this.mark(k); this.summary();
-    if (k === 1) {
-      this.body.innerHTML = '<h3>Choose a treatment</h3><div class="zb-svcs">' + this.cfg.services.map(function (s) {
-        return '<button type="button" class="zb-svc' + (self.st.service === s.id ? ' on' : '') + '" data-id="' + s.id + '">' + (s.image ? '<img src="' + esc(s.image) + '" alt="" loading="lazy">' : '') + '<span class="zb-svc-t"><b>' + esc(s.name) + '</b>' + (s.description ? '<small>' + esc(s.description) + '</small>' : '') + '</span><span class="zb-svc-m">' + (s.price ? '<b>' + esc(s.price) + '</b>' : '') + '<small>' + s.duration + ' min</small></span></button>';
-      }).join('') + '</div>';
-      this.body.querySelectorAll('.zb-svc').forEach(function (b) { b.addEventListener('click', function () { self.chooseService(+b.dataset.id); }); });
-    }
-    if (k === 2) {
-      var sv = this.service(), list = this.cfg.staff.filter(function (s) { return sv.staff.indexOf(s.id) > -1; });
-      var cards = (this.cfg.anyStaff ? [{ id: 0, name: 'Anyone available', role: 'Shows the most free times' }] : []).concat(list);
-      this.body.innerHTML = '<h3>Who would you like to see?</h3><div class="zb-staff">' + cards.map(function (s) {
-        return '<button type="button" class="zb-person' + (self.st.staff === s.id ? ' on' : '') + '" data-id="' + s.id + '">' + (s.image ? '<img src="' + esc(s.image) + '" alt="">' : '<span class="zb-av">' + (s.id ? esc(s.name.replace(/^Dr\.?\s+/i, '').charAt(0)) : '★') + '</span>') + '<span><b>' + esc(s.name) + '</b><small>' + esc(s.role || '') + '</small></span></button>';
-      }).join('') + '</div><div class="zb-nav"><button type="button" class="zb-back">Back</button></div>';
-      this.body.querySelectorAll('.zb-person').forEach(function (b) { b.addEventListener('click', function () { self.st.staff = +b.dataset.id; self.go(3); }); });
-      this.body.querySelector('.zb-back').addEventListener('click', function () { self.go(1); });
-    }
-    if (k === 3) {
-      this.body.innerHTML = '<h3>Pick a day and time</h3><div class="zb-pick"></div><div class="zb-nav"><button type="button" class="zb-back">Back</button><button type="button" class="zb-next zb-btn" disabled>Continue</button></div>';
-      var next = this.body.querySelector('.zb-next'), had = this.picker || {};
-      this.picker = new Picker(this.body.querySelector('.zb-pick'), { service: this.st.service, staff: this.st.staff, date: had.date || '', time: had.time || '', onChange: function () { next.disabled = !self.picker.time; self.summary(); } });
-      this.picker.load();
-      this.body.querySelector('.zb-back').addEventListener('click', function () { self.go(self.cfg.staffStep ? 2 : 1); });
-      next.addEventListener('click', function () { if (self.picker.time) self.go(4); });
-    }
-    if (k === 4) this.form();
-    this.focusTop();
+  Booking.prototype.open = function (sec) {
+    var box = this.root.querySelector('[data-sec="' + sec + '"]');
+    if (box) box.classList.remove('zb-off');
   };
-  Booking.prototype.chooseService = function (id, silent) {
+
+  Booking.prototype.chooseService = function (id, quiet) {
+    var self = this;
     this.st.service = id;
     var sv = this.service();
-    if (this.st.staff && sv.staff.indexOf(this.st.staff) === -1) this.st.staff = 0;
-    if (!this.cfg.anyStaff && !this.st.staff && sv.staff.length === 1) this.st.staff = sv.staff[0];
-    this.go(this.cfg.staffStep ? 2 : 3);
+    this.el.svcs.querySelectorAll('.zb-svc').forEach(function (b) {
+      var on = +b.dataset.id === id; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    });
+    if (this.needStaff()) {
+      if (this.st.staff && sv.staff.indexOf(this.st.staff) === -1) this.st.staff = null;
+      if (this.st.staff === null) this.st.staff = this.cfg.anyStaff ? 0 : (sv.staff.length === 1 ? sv.staff[0] : null);
+      this.drawStaff();
+    } else if (this.st.staff === null) {
+      this.st.staff = 0;
+    }
+    if (this.st.staff === null) { this.lock('when', 'Choose who you would like to see'); this.summary(); return; }
+    this.loadTimes();
+    if (!quiet) this.nudge('when');
   };
+  Booking.prototype.drawStaff = function () {
+    var self = this, sv = this.service();
+    var list = this.cfg.staff.filter(function (s) { return sv.staff.indexOf(s.id) > -1; });
+    var cards = (this.cfg.anyStaff ? [{ id: 0, name: 'Anyone available', role: 'Shows the most free times' }] : []).concat(list);
+    this.open('staff');
+    this.el.staff.innerHTML = cards.map(function (s) {
+      return '<button type="button" class="zb-person' + (self.st.staff === s.id ? ' on' : '') + '" data-id="' + s.id + '" aria-pressed="' + (self.st.staff === s.id) + '">' +
+        (s.image ? '<img src="' + esc(s.image) + '" alt="">' : '<span class="zb-av">' + (s.id ? esc(s.name.replace(/^Dr\.?\s+/i, '').charAt(0)) : '★') + '</span>') +
+        '<span><b>' + esc(s.name) + '</b><small>' + esc(s.role || '') + '</small></span></button>';
+    }).join('');
+    this.el.staff.querySelectorAll('.zb-person').forEach(function (b) {
+      b.addEventListener('click', function () {
+        self.st.staff = +b.dataset.id;
+        self.el.staff.querySelectorAll('.zb-person').forEach(function (x) { var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+        self.loadTimes();
+        self.nudge('when');
+      });
+    });
+  };
+  Booking.prototype.loadTimes = function () {
+    var self = this, had = this.picker || {};
+    this.open('when');
+    this.el.pick.innerHTML = '';
+    this.picker = new Picker(this.el.pick, {
+      service: this.st.service, staff: this.st.staff || 0, date: had.date || '', time: had.time || '',
+      onChange: function () { self.summary(); }
+    });
+    this.picker.load();
+    this.summary();
+  };
+  Booking.prototype.nudge = function (sec) {
+    var box = this.root.querySelector('[data-sec="' + sec + '"]');
+    if (!box) return;
+    var r = box.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > (window.innerHeight || 0)) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  Booking.prototype.summary = function () {
+    var sv = this.service(), p = this.picker || {}, rows = [];
+    function row(k, v) { rows.push('<div><dt>' + k + '</dt><dd>' + v + '</dd></div>'); }
+    row('Treatment', sv ? esc(sv.name) : '<i>Not chosen</i>');
+    if (this.cfg.staffStep) {
+      var stf = this.st.staff ? this.staffObj(this.st.staff) : null;
+      row('Doctor', this.st.staff === null ? '<i>Not chosen</i>' : (stf ? esc(stf.name) : 'Anyone available'));
+    }
+    row('Date', p.date ? esc(longDate(p.date)) : '<i>Not chosen</i>');
+    row('Time', p.time ? esc(p.time) : '<i>Not chosen</i>');
+    if (sv) row('Length', sv.duration + ' min');
+    if (sv && sv.price) row('Price', esc(sv.price));
+    this.el.rows.innerHTML = rows.join('');
+    var missing = !sv ? 'Choose a treatment to see free times.' : (!p.time ? 'Pick a day and time to finish.' : 'Fill in your details and confirm.');
+    this.el.hint.textContent = missing;
+  };
+
   Booking.prototype.form = function () {
     var self = this, f = this.cfg.fields, c = this.cfg;
-    this.body.innerHTML = '<h3>Your details</h3><form class="zb-form" novalidate>' +
-      '<div class="zb-row"><label>Full name<input name="name" autocomplete="name" required></label></div>' +
-      '<div class="zb-row zb-2"><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Phone' + (f.phoneRequired ? '' : ' <small>(optional)</small>') + '<input name="phone" type="tel" autocomplete="tel"' + (f.phoneRequired ? ' required' : '') + '></label></div>' +
+    this.el.form.innerHTML = '<form class="zb-form" novalidate>' +
+      '<div class="zb-row zb-2"><label>Full name<input name="name" autocomplete="name" required></label><label>Phone' + (f.phoneRequired ? '' : ' <small>(optional)</small>') + '<input name="phone" type="tel" autocomplete="tel"' + (f.phoneRequired ? ' required' : '') + '></label></div>' +
+      '<div class="zb-row"><label>Email<input name="email" type="email" autocomplete="email" required></label></div>' +
       (f.newPatient ? '<fieldset class="zb-row zb-radio"><legend>Have you been to us before?</legend><label><input type="radio" name="new_patient" value="0" checked> Yes, I have</label><label><input type="radio" name="new_patient" value="1"> No, I am new</label></fieldset>' : '') +
       (f.patientType ? '<div class="zb-row"><label>Appointment type<select name="patient_type">' + f.patientTypes.map(function (t) { return '<option>' + esc(t) + '</option>'; }).join('') + '</select></label></div>' : '') +
       (f.notes ? '<div class="zb-row"><label>Anything we should know? <small>(optional)</small><textarea name="notes" rows="3" placeholder="For example: I am a nervous patient"></textarea></label></div>' : '') +
       '<div class="zb-hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>' +
       (c.consent ? '<div class="zb-row"><label class="zb-check"><input type="checkbox" name="consent" required> <span>' + esc(c.consent) + (c.privacy ? ' <a href="' + esc(c.privacy) + '" target="_blank" rel="noopener">Privacy notice</a>' : '') + '</span></label></div>' : '') +
       '<p class="zb-err" role="alert" hidden></p>' +
-      '<div class="zb-nav"><button type="button" class="zb-back">Back</button><button type="submit" class="zb-btn">' + (c.confirm === 'manual' ? 'Send booking request' : 'Confirm booking') + '</button></div></form>';
-    var form = this.body.querySelector('form'), err = form.querySelector('.zb-err');
-    this.body.querySelector('.zb-back').addEventListener('click', function () { self.go(3); });
+      '<div class="zb-nav"><button type="submit" class="zb-btn">' + (c.confirm === 'manual' ? 'Send booking request' : 'Confirm booking') + '</button></div></form>';
+    var form = this.el.form.querySelector('form'), err = form.querySelector('.zb-err');
     form.addEventListener('input', function () { err.hidden = true; });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var fd = new FormData(form), bad = '';
-      if ((fd.get('name') || '').trim().length < 2) bad = 'Please enter your full name.';
+      var fd = new FormData(form), bad = '', p = self.picker || {};
+      if (!self.st.service) bad = 'Please choose a treatment.';
+      else if (self.st.staff === null) bad = 'Please choose who you would like to see.';
+      else if (!p.date || !p.time) bad = 'Please pick a day and time.';
+      else if ((fd.get('name') || '').trim().length < 2) bad = 'Please enter your full name.';
       else if (!/^\S+@\S+\.\S+$/.test(fd.get('email') || '')) bad = 'Please enter a valid email address.';
       else if (f.phoneRequired && (fd.get('phone') || '').replace(/\D/g, '').length < 7) bad = 'Please enter a phone number we can call.';
       else if (c.consent && !fd.get('consent')) bad = 'Please tick the box to agree.';
-      if (bad) { err.textContent = bad; err.hidden = false; return; }
+      if (bad) {
+        err.textContent = bad; err.hidden = false;
+        if (!p.time) self.nudge('when');
+        return;
+      }
       err.hidden = true;
       var btn = form.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Booking…';
-      var staff = self.st.staff || 0;
       post('book', {
-        service: self.st.service, staff: staff, date: self.picker.date, time: self.picker.time,
+        service: self.st.service, staff: self.st.staff || 0, date: p.date, time: p.time,
         name: fd.get('name'), email: fd.get('email'), phone: fd.get('phone') || '', new_patient: fd.get('new_patient') === '1',
         patient_type: fd.get('patient_type') || '', notes: fd.get('notes') || '', consent: !!fd.get('consent'), website: fd.get('website') || ''
       }).then(function (b) { self.done(b); }).catch(function (e2) {
         err.textContent = e2.message; err.hidden = false; btn.disabled = false; btn.textContent = 'Try again';
-        if (e2.status === 409) { var back = document.createElement('button'); back.type = 'button'; back.className = 'zb-link'; back.textContent = 'Choose another time'; back.onclick = function () { self.go(3); }; err.appendChild(document.createTextNode(' ')); err.appendChild(back); }
+        if (e2.status === 409) { self.loadTimes(); self.nudge('when'); }
       });
     });
   };
   Booking.prototype.done = function (b) {
     var self = this, pending = b.status === 'pending';
-    this.root.querySelector('.zb-steps').hidden = true; this.root.querySelector('.zb-sum').hidden = true;
-    this.body.innerHTML = '<div class="zb-done"><span class="zb-done-i">' + tick() + '</span><h3>' + (pending ? 'Request sent' : 'You are booked in') + '</h3>' +
+    this.root.innerHTML = '<div class="zb-done"><span class="zb-done-i">' + tick() + '</span><h3>' + (pending ? 'Request sent' : 'You are booked in') + '</h3>' +
       '<p>' + (pending ? 'We will confirm by email shortly.' : 'We have emailed your confirmation to you.') + '</p>' +
       '<dl class="zb-card"><div><dt>Treatment</dt><dd>' + esc(b.service) + '</dd></div><div><dt>When</dt><dd>' + esc(b.date_label) + ', ' + esc(b.time) + '</dd></div>' + (this.cfg.staffStep && b.staff ? '<div><dt>With</dt><dd>' + esc(b.staff) + '</dd></div>' : '') + '<div><dt>Booking ref</dt><dd>' + esc(b.ref) + '</dd></div></dl>' +
       '<div class="zb-acts"><a class="zb-btn" href="' + esc(b.gcal) + '" target="_blank" rel="noopener">Add to Google Calendar</a><a class="zb-btn zb-ghost" href="' + esc(b.ics) + '">Apple / Outlook calendar</a></div>' +
       '<p class="zb-muted">Need to change it? Use the link in your email, or <a href="' + esc(b.manageUrl) + '">manage your booking here</a>.</p>' +
       '<button type="button" class="zb-link zb-again">Book another appointment</button></div>';
-    this.body.querySelector('.zb-again').addEventListener('click', function () { self.st = { service: null, staff: 0 }; self.picker = null; self.shell(); self.go(1); });
-    this.focusTop();
+    this.root.querySelector('.zb-again').addEventListener('click', function () {
+      self.st = { service: null, staff: self.locked ? self.st.staff : null }; self.picker = null; self.shell();
+    });
+    var h = this.root.querySelector('h3'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+    this.root.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   /* ---------- manage page ---------- */

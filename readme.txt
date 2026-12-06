@@ -6,7 +6,7 @@ Tags: appointments, booking, dentist, clinic, scheduling
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,9 +16,9 @@ Appointment booking built for clinics. Patients book a real free slot in four ta
 
 Zivra Booking turns any WordPress page into a booking desk that is open all night. It was built by [Zivra Digital](https://zivradigital.com) for dental and medical practices that were losing appointments to voicemail, so every screen is written for patients and reception staff rather than for developers.
 
-**Patients book in four taps**
+**The whole booking on one page**
 
-Treatment, doctor, day and time, details. Each step only offers what is really available: free times come straight from the diary, taken times are shown greyed out so nobody wonders why 10:15 disappeared, and a patient can tap back to any earlier step to change their mind. The form works on a phone, keeps its place if they come back to it, and needs no account.
+Treatment, doctor, day and time, details: four numbered sections on a single page, with a running summary beside them that fills in as the patient chooses. Nothing is hidden behind a next button, so changing the treatment or the doctor is one tap, not a restart. Free times come straight from the diary and taken times are shown greyed out, so nobody wonders why 10:15 disappeared. On a phone the summary sits at the top and the sections stack.
 
 **No patient logins, ever**
 
@@ -97,8 +97,8 @@ They stay in the database, so nothing is lost by deactivating. Data is only dele
 
 == Screenshots ==
 
-1. The booking form: free times, times already taken greyed out, and steps a patient can go back to.
-2. Choosing a doctor, with photos and the treatments each one does.
+1. The booking page: numbered sections, free and already-booked times, and a running summary of the appointment.
+2. Choosing a treatment and a doctor, with photos and what each one does.
 3. The front desk dashboard: today, the week ahead, and anything waiting for approval.
 4. One booking in full, with move, attended, no-show and private staff notes.
 5. The week calendar.
@@ -106,8 +106,12 @@ They stay in the database, so nothing is lost by deactivating. Data is only dele
 
 == Changelog ==
 
+= 1.0.4 =
+* The booking form is now one page: four numbered sections with a live "Your booking" summary beside them, instead of a step-by-step wizard.
+* Treatments are compact chips showing length and price; the doctor list sits right under them.
+* The summary moves to the top and the sections stack on narrow screens, including inside a narrow theme column.
+
 = 1.0.3 =
-* Booking form: the step chips at the top are now buttons, so a patient can go back to Treatment or Who without losing the day and time they already picked.
 * Booking form: times that are already booked are shown greyed out and marked "Booked" instead of disappearing, with a small key explaining free, chosen and booked.
 * Booking form: softer cards, clearer chosen states, calmer spacing.
 * Admin: the single booking screen has been rebuilt around the patient, with a large name, status, reference, tap-to-call and tap-to-email, the appointment time in full, and private notes kept apart from what the patient wrote.
