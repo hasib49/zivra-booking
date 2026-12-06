@@ -4,7 +4,7 @@
  * Plugin URI:        https://zivradigital.com/zivra-booking
  * Update URI:        https://github.com/hasib49/zivra-booking
  * Description:       Online appointment booking for clinics. Patients pick a genuinely free slot in four taps and move or cancel from a link in their email, with no account to create. Your team gets a front-desk dashboard, a week calendar, and automatic confirmations and reminders. Add it with the [zivra_booking] shortcode or the Elementor widget.
- * Version:           1.0.4
+ * Version:           1.0.5
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Zivra Digital
@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'ZB_VERSION', '1.0.4' );
+define( 'ZB_VERSION', '1.0.5' );
 define( 'ZB_FILE', __FILE__ );
 define( 'ZB_DIR', plugin_dir_path( __FILE__ ) );
 define( 'ZB_URL', plugin_dir_url( __FILE__ ) );

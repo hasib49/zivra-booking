@@ -6,7 +6,7 @@ Tags: appointments, booking, dentist, clinic, scheduling
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,6 +105,10 @@ They stay in the database, so nothing is lost by deactivating. Data is only dele
 6. Settings: opening hours, booking rules, emails and brand colours.
 
 == Changelog ==
+
+= 1.0.5 =
+* Fixed: some themes repainted every button on hover, which turned treatment and time buttons an unrelated colour with unreadable text. The booking form now holds its own colours in every state and only ever uses the brand colour set in Settings → Look.
+* The plugin banner leaves room for the title WordPress prints over it, and follows the Zivra Digital graphite and amber palette.
 
 = 1.0.4 =
 * The booking form is now one page: four numbered sections with a live "Your booking" summary beside them, instead of a step-by-step wizard.

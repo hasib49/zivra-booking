@@ -142,3 +142,20 @@
   .zb-card dd{text-align:left}
 }
 @media (prefers-reduced-motion:reduce){.zb *{transition:none!important}}
+
+/* Themes often re-colour every button on hover. Pin our own controls down. */
+.zb .zb-svc,.zb .zb-person,.zb .zb-day,.zb .zb-time,.zb .zb-scroll,.zb .zb-form input,.zb .zb-form select,.zb .zb-form textarea{background:#fff;color:var(--zb-text);box-shadow:none}
+.zb .zb-svc:hover,.zb .zb-svc:focus,.zb .zb-svc:active,
+.zb .zb-person:hover,.zb .zb-person:focus,.zb .zb-person:active,
+.zb .zb-day:hover:not(:disabled),.zb .zb-day:focus,.zb .zb-day:active,
+.zb .zb-time:hover:not(:disabled),.zb .zb-time:focus,.zb .zb-time:active,
+.zb .zb-scroll:hover,.zb .zb-scroll:focus{background:#fff;color:var(--zb-text);border-color:var(--zb-primary)}
+.zb .zb-svc:hover,.zb .zb-person:hover,.zb .zb-time:hover:not(:disabled),.zb .zb-day:hover:not(:disabled){box-shadow:0 6px 16px rgba(0,0,0,.08)}
+.zb .zb-svc.on,.zb .zb-svc.on:hover,.zb .zb-person.on,.zb .zb-person.on:hover{background:color-mix(in srgb,var(--zb-primary) 7%,#fff);color:var(--zb-text);border-color:var(--zb-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--zb-primary) 20%,transparent)}
+.zb .zb-day.on,.zb .zb-day.on:hover,.zb .zb-time.on,.zb .zb-time.on:hover,.zb .zb-time.on:focus{background:var(--zb-primary);color:#fff;border-color:var(--zb-primary)}
+.zb .zb-day.on small,.zb .zb-day.on b{color:#fff}
+.zb .zb-time.zb-taken,.zb .zb-time.zb-taken:hover,.zb .zb-time.zb-taken:focus{background:var(--zb-soft);color:var(--zb-muted);border-color:transparent;box-shadow:none}
+.zb .zb-btn,.zb .zb-btn:hover,.zb .zb-btn:focus,.zb .zb-btn:active{background:var(--zb-primary);color:#fff!important;border:0}
+.zb .zb-btn.zb-ghost,.zb .zb-btn.zb-ghost:hover,.zb .zb-btn.zb-ghost:focus{background:transparent;color:var(--zb-text)!important;border:2px solid var(--zb-line)}
+.zb .zb-btn.zb-danger,.zb .zb-btn.zb-danger:hover{background:#b42318;color:#fff!important}
+.zb .zb-link,.zb .zb-link:hover,.zb .zb-link:focus,.zb .zb-back,.zb .zb-back:hover{background:none}
