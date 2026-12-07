@@ -24,8 +24,9 @@ jQuery(function ($) {
     sel.html('<option value="">Loading…</option>');
     $.getJSON(ZB_ADMIN.rest + 'slots', { service: service, staff: staff || 0, date: date, ref: form.data('ref') || '', key: form.data('key') || '' })
       .done(function (slots) {
-        if (!slots.length) { sel.html('<option value="">No free times this day</option>'); return; }
-        sel.html(slots.map(function (s) { return '<option value="' + s.time + '">' + s.time + '</option>'; }).join(''));
+        var free = slots.filter(function (s) { return s.free !== false; });
+        if (!free.length) { sel.html('<option value="">No free times this day</option>'); return; }
+        sel.html(free.map(function (s) { return '<option value="' + s.time + '">' + s.time + '</option>'; }).join(''));
       })
       .fail(function () { sel.html('<option value="">Could not load times</option>'); });
   }
@@ -34,4 +35,16 @@ jQuery(function ($) {
     f.on('change', '.zb-date, .zb-svcsel, .zb-stsel', function () { loadTimes(f); });
     loadTimes(f);
   });
+
+  // Emails tab: only show the rows that belong to the chosen way of sending.
+  var method = $('select[name="zb[mail_method]"]');
+  if (method.length) {
+    var swap = function () {
+      var v = method.val();
+      $('.zb-m').hide();
+      $('.zb-m-' + v).show();
+    };
+    method.on('change', swap);
+    swap();
+  }
 });

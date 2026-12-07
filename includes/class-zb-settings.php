@@ -85,6 +85,13 @@ class ZB_Settings {
 			// Emails.
 			'mail_method'          => 'wp',
 			'resend_key'           => '',
+			'smtp_host'            => '',
+			'smtp_port'            => 587,
+			'smtp_secure'          => 'tls',
+			'smtp_user'            => '',
+			'smtp_pass'            => '',
+			'smtp_all'             => 1,
+			'reply_to'             => '',
 			'from_name'            => get_bloginfo( 'name' ),
 			'from_email'           => get_option( 'admin_email' ),
 			'alert_email'          => get_option( 'admin_email' ),

@@ -6,7 +6,7 @@ Tags: appointments, booking, dentist, clinic, scheduling
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.5
+Stable tag: 1.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,9 +32,11 @@ Two people tapping the same 09:00 is the normal case, not the edge case. Zivra B
 
 Today, the next seven days, anything waiting for approval, and who booked in this week, all on the first screen. Open a booking to see the patient in full, move it to another time (the patient is emailed automatically), mark attended or no-show, or keep private staff notes that patients never see. There is a week calendar, a form for phone and walk-in bookings, search and filters, and CSV export for your own records.
 
-**Email that sounds like your clinic**
+**Email that sounds like your clinic, and actually arrives**
 
-Confirmations, "we have your request", reminders, moved, cancelled, and an alert to the clinic inbox. Every template is editable, uses your clinic name and colours, and goes out through WordPress mail or the Resend API when you want better delivery. Reminders run on a schedule and are sent once, never twice.
+Confirmations, "we have your request", reminders, moved, cancelled, and an alert to the clinic inbox. Every template is editable and uses your clinic name and colours.
+
+Mail sent straight from a web server usually lands in spam, so Zivra Booking can send through the practice's own mailbox instead (SMTP), which needs no new account and no extra plugin, or through the Resend API when the practice has no mailbox of its own. The test button tells you which route was used and, when something is wrong, what the mail server actually said. Reminders run on a schedule and are sent once, never twice.
 
 **Set up without a developer**
 
@@ -89,7 +91,11 @@ Yes. It is a shortcode plus an Elementor widget, and it takes its colours and co
 
 = Will reminder emails arrive? =
 
-Reminders go out on a schedule a set number of hours before the appointment, once per booking. For reliable delivery on a live site, use the Resend option on the Emails tab with SPF and DKIM set up for your domain.
+Reminders go out on a schedule a set number of hours before the appointment, once per booking. For delivery you can count on, set the Emails tab to send through the practice's own mailbox (SMTP) or through Resend, and run a real cron job on the server rather than relying on site visits.
+
+= We have no email address on our domain. What then? =
+
+Use the Resend option. It needs no mailbox: you verify the domain once with three DNS records and the site sends as bookings@yourpractice.co.uk. Put the address people should reply to in "Replies go to", even if that is a different inbox.
 
 = What happens to my bookings if I remove the plugin? =
 
@@ -105,6 +111,12 @@ They stay in the database, so nothing is lost by deactivating. Data is only dele
 6. Settings: opening hours, booking rules, emails and brand colours.
 
 == Changelog ==
+
+= 1.0.6 =
+* New: send through the practice's own mailbox (SMTP). Host, port, address and password live on the Emails tab, so no separate mail plugin is needed, and one switch sends every email from the site the same way.
+* New: a "Replies go to" address, for practices that send from one address and read another.
+* The test email now names the route it used and repeats what the mail server said when it refuses.
+* Fixed: the admin "move booking" time list no longer offers times that are already taken.
 
 = 1.0.5 =
 * Fixed: some themes repainted every button on hover, which turned treatment and time buttons an unrelated colour with unreadable text. The booking form now holds its own colours in every state and only ever uses the brand colour set in Settings → Look.

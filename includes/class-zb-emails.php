@@ -12,6 +12,9 @@ class ZB_Emails {
 	/** Set true to skip sending (used for staff-added bookings without email). */
 	public static $mute = false;
 
+	/** True while this plugin is the one sending, so site-wide takeover can stay off. */
+	public static $ours = false;
+
 	public static function vars( $b, $event = '' ) {
 		$s  = ZB_Settings::all();
 		$sv = ZB_DB::service( $b->service_id );
@@ -130,12 +133,59 @@ class ZB_Emails {
 		return self::send( implode( ',', $to ), $subject, $html, $b->email );
 	}
 
+	/** The SMTP password, which a site can keep out of the database with a constant in wp-config.php. */
+	public static function smtp_pass() {
+		if ( defined( 'ZB_SMTP_PASS' ) && ZB_SMTP_PASS ) {
+			return ZB_SMTP_PASS;
+		}
+		$s = ZB_Settings::all();
+		return (string) $s['smtp_pass'];
+	}
+
+	public static function smtp_ready() {
+		$s = ZB_Settings::all();
+		return 'smtp' === $s['mail_method'] && $s['smtp_host'] && $s['smtp_user'] && self::smtp_pass();
+	}
+
+	/**
+	 * Hand WordPress's mailer the practice's own mailbox, so the mail is signed by
+	 * their domain instead of leaving the server unsigned and landing in spam.
+	 */
+	public static function init_smtp() {
+		add_action( 'phpmailer_init', array( __CLASS__, 'configure_mailer' ) );
+	}
+
+	public static function configure_mailer( $mailer ) {
+		$s = ZB_Settings::all();
+		if ( ! self::smtp_ready() ) {
+			return;
+		}
+		// Only take over the whole site's mail when the practice asked for that.
+		if ( empty( $s['smtp_all'] ) && ! self::$ours ) {
+			return;
+		}
+		$mailer->isSMTP();
+		$mailer->Host       = $s['smtp_host'];
+		$mailer->Port       = (int) $s['smtp_port'];
+		$mailer->SMTPAuth   = true;
+		$mailer->Username   = $s['smtp_user'];
+		$mailer->Password   = self::smtp_pass();
+		$mailer->SMTPSecure = in_array( $s['smtp_secure'], array( 'ssl', 'tls' ), true ) ? $s['smtp_secure'] : '';
+		$mailer->SMTPAutoTLS = 'none' !== $s['smtp_secure'];
+		if ( is_email( $s['from_email'] ) ) {
+			$mailer->setFrom( $s['from_email'], $s['from_name'], false );
+		}
+	}
+
 	public static function send( $to, $subject, $html, $reply_to = '' ) {
 		if ( self::$mute ) {
 			return false;
 		}
 		$s    = ZB_Settings::all();
 		$from = sprintf( '%s <%s>', $s['from_name'], $s['from_email'] );
+		if ( ! $reply_to && is_email( $s['reply_to'] ) ) {
+			$reply_to = $s['reply_to'];
+		}
 
 		if ( 'resend' === $s['mail_method'] && $s['resend_key'] ) {
 			$payload = array(
@@ -166,9 +216,11 @@ class ZB_Emails {
 		if ( is_email( $reply_to ) ) {
 			$headers[] = 'Reply-To: ' . $reply_to;
 		}
-		$ok = wp_mail( $to, $subject, $html, $headers );
+		self::$ours = true;
+		$ok         = wp_mail( $to, $subject, $html, $headers );
+		self::$ours = false;
 		if ( ! $ok ) {
-			self::log( 'wp_mail failed for ' . $to );
+			self::log( ( 'smtp' === $s['mail_method'] ? 'SMTP' : 'wp_mail' ) . ' failed for ' . $to );
 		}
 		return $ok;
 	}

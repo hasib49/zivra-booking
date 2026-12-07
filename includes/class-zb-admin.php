@@ -509,10 +509,18 @@ class ZB_Admin {
 			echo '<tr><th>Manage booking page</th><td>' . wp_dropdown_pages( array( 'name' => 'zb[manage_page_id]', 'selected' => (int) $s['manage_page_id'], 'echo' => 0, 'show_option_none' => '— Choose —', 'option_none_value' => 0 ) ) . '<p class="description">The page with <code>[zivra_manage]</code>. Email links go here.</p></td></tr>'; // phpcs:ignore
 		}
 		if ( 'emails' === $tab ) {
-			echo '<tr><th>Send with</th><td>' . self::select( 'mail_method', $s['mail_method'], array( 'wp' => 'WordPress mail (or your SMTP plugin)', 'resend' => 'Resend API' ) ) . '</td></tr>'; // phpcs:ignore
-			echo '<tr><th>Resend API key</th><td><input type="password" name="zb[resend_key]" value="' . esc_attr( $s['resend_key'] ) . '" class="regular-text" autocomplete="off"><p class="description">From resend.com → API Keys. Your domain must be verified in Resend.</p></td></tr>';
+			echo '<tr><th>Send with</th><td>' . self::select( 'mail_method', $s['mail_method'], array( 'smtp' => 'The practice mailbox (SMTP) — recommended', 'wp' => 'This server (or your own SMTP plugin)', 'resend' => 'Resend API' ) ) . '<p class="description">Mail sent straight from a web server usually lands in spam. Sending through the practice\'s own mailbox, or through Resend, is what gets it to the inbox.</p></td></tr>'; // phpcs:ignore
+			echo '<tr class="zb-m zb-m-smtp"><th>Mail server (host)</th><td>' . self::field( 'text', 'smtp_host', $s['smtp_host'] ) . '<p class="description">From the practice\'s email provider, for example <code>smtp.hostinger.com</code>, <code>smtp.gmail.com</code> or <code>smtp.office365.com</code>.</p></td></tr>'; // phpcs:ignore
+			echo '<tr class="zb-m zb-m-smtp"><th>Port and security</th><td>' . self::field( 'number', 'smtp_port', $s['smtp_port'] ) . ' ' . self::select( 'smtp_secure', $s['smtp_secure'], array( 'tls' => 'TLS (port 587)', 'ssl' => 'SSL (port 465)', 'none' => 'None' ) ) . '</td></tr>'; // phpcs:ignore
+			echo '<tr class="zb-m zb-m-smtp"><th>Mailbox address</th><td>' . self::field( 'text', 'smtp_user', $s['smtp_user'] ) . '<p class="description">The full email address, for example bookings@practice.co.uk.</p></td></tr>'; // phpcs:ignore
+			$has_pass = $s['smtp_pass'] || ( defined( 'ZB_SMTP_PASS' ) && ZB_SMTP_PASS );
+			echo '<tr class="zb-m zb-m-smtp"><th>Mailbox password</th><td><input type="password" name="zb[smtp_pass]" value="" class="regular-text" autocomplete="new-password" placeholder="' . ( $has_pass ? '••••••••  (saved)' : '' ) . '">';
+			echo '<p class="description">' . ( $has_pass ? 'Leave empty to keep the saved password. ' : '' ) . 'With Google or Microsoft, use an app password, not the normal login password.</p></td></tr>';
+			echo '<tr class="zb-m zb-m-smtp"><th>Site email</th><td>' . self::field( 'checkbox', 'smtp_all', $s['smtp_all'], 'Send every email from this site this way' ) . '<p class="description">Includes contact forms and WordPress\'s own messages. Turn it off if another plugin already handles mail.</p></td></tr>'; // phpcs:ignore
+			echo '<tr class="zb-m zb-m-resend"><th>Resend API key</th><td><input type="password" name="zb[resend_key]" value="' . esc_attr( $s['resend_key'] ) . '" class="regular-text" autocomplete="off"><p class="description">From resend.com → API Keys. Your domain must be verified in Resend.</p></td></tr>';
 			echo '<tr><th>From name</th><td>' . self::field( 'text', 'from_name', $s['from_name'] ) . '</td></tr>'; // phpcs:ignore
 			echo '<tr><th>From email</th><td>' . self::field( 'email', 'from_email', $s['from_email'] ) . '<p class="description">Use an address on the practice domain, for example bookings@practice.co.uk.</p></td></tr>'; // phpcs:ignore
+			echo '<tr><th>Replies go to</th><td>' . self::field( 'email', 'reply_to', $s['reply_to'] ) . '<p class="description">Where a patient\'s reply should land. Leave empty to use the From address.</p></td></tr>'; // phpcs:ignore
 			echo '<tr><th>Clinic alerts go to</th><td>' . self::field( 'text', 'alert_email', $s['alert_email'] ) . '<p class="description">Separate more than one with commas.</p></td></tr>'; // phpcs:ignore
 			echo '<tr><th>Reminders</th><td>' . self::field( 'checkbox', 'reminders_on', $s['reminders_on'], 'Send a reminder' ) . ' ' . self::field( 'number', 'reminder_hours', $s['reminder_hours'], ' hours before' ) . '</td></tr>'; // phpcs:ignore
 			$labels = array( 'confirmed' => 'Booking confirmed', 'pending' => 'Request received (approval mode)', 'reminder' => 'Reminder', 'rescheduled' => 'Moved', 'cancelled' => 'Cancelled', 'alert' => 'Alert to the clinic' );
@@ -724,12 +732,21 @@ class ZB_Admin {
 		$in  = isset( $_POST['zb'] ) ? wp_unslash( (array) $_POST['zb'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput
 		$s   = ZB_Settings::all();
 
-		$text   = array( 'clinic_name', 'clinic_phone', 'clinic_address', 'from_name', 'alert_email', 'mail_method', 'confirm_mode', 'show_staff_step', 'resend_key' );
-		$emails = array( 'clinic_email', 'from_email' );
-		$ints   = array( 'slot_step', 'buffer', 'min_notice_hours', 'max_days_ahead', 'cancel_cutoff_hours', 'reminder_hours', 'radius', 'manage_page_id', 'delete_after_months', 'rate_limit_per_hour' );
-		$bools  = array( 'allow_manage', 'show_prices', 'any_staff_option', 'ask_new_patient', 'ask_patient_type', 'ask_notes', 'phone_required', 'reminders_on' );
+		$text   = array( 'clinic_name', 'clinic_phone', 'clinic_address', 'from_name', 'alert_email', 'mail_method', 'confirm_mode', 'show_staff_step', 'resend_key', 'smtp_host', 'smtp_user', 'smtp_secure' );
+		$emails = array( 'clinic_email', 'from_email', 'reply_to' );
+		$ints   = array( 'smtp_port', 'slot_step', 'buffer', 'min_notice_hours', 'max_days_ahead', 'cancel_cutoff_hours', 'reminder_hours', 'radius', 'manage_page_id', 'delete_after_months', 'rate_limit_per_hour' );
+		$bools  = array( 'smtp_all', 'allow_manage', 'show_prices', 'any_staff_option', 'ask_new_patient', 'ask_patient_type', 'ask_notes', 'phone_required', 'reminders_on' );
 		$areas  = array( 'holidays', 'patient_types', 'consent_text' );
 		$colors = array( 'color_primary', 'color_accent', 'color_text' );
+
+		// An empty password box means "keep the one you already have".
+		if ( isset( $in['smtp_pass'] ) ) {
+			$typed = trim( (string) $in['smtp_pass'] );
+			if ( '' !== $typed ) {
+				$s['smtp_pass'] = $typed;
+			}
+			unset( $in['smtp_pass'] );
+		}
 
 		foreach ( $in as $k => $v ) {
 			if ( in_array( $k, $text, true ) ) {
@@ -790,8 +807,19 @@ class ZB_Admin {
 			'start_at' => ZB_Availability::now()->modify( '+1 day' )->format( 'Y-m-d 10:00:00' ), 'end_at' => ZB_Availability::now()->modify( '+1 day' )->format( 'Y-m-d 10:30:00' ),
 			'status' => 'confirmed', 'name' => 'Sarah Test', 'email' => $to, 'phone' => '07700 900000', 'new_patient' => 1, 'patient_type' => '', 'notes' => '',
 		);
-		$ok = ZB_Emails::send_patient( $fake, 'confirmed' );
-		self::back( 'zivra-booking-settings', array( 'tab' => 'emails', 'zb_msg' => $ok ? 'Test email sent to ' . $to . '. Check the inbox and the spam folder.' : 'The email could not be sent. See "Recent email problems" below.', 'zb_err' => $ok ? null : 1 ) );
+		// Catch the reason the server gives, so the message says more than "it failed".
+		$why = '';
+		add_action( 'wp_mail_failed', function ( $err ) use ( &$why ) {
+			$why = $err->get_error_message();
+		} );
+		$ok  = ZB_Emails::send_patient( $fake, 'confirmed' );
+		$how = ZB_Settings::get( 'mail_method' );
+		if ( $ok ) {
+			$msg = 'Test email sent to ' . $to . ' using ' . ( 'smtp' === $how ? 'the practice mailbox' : ( 'resend' === $how ? 'Resend' : 'this server' ) ) . '. Check the inbox and the spam folder.';
+		} else {
+			$msg = 'The email could not be sent' . ( $why ? ': ' . $why : '. See "Recent email problems" below.' );
+		}
+		self::back( 'zivra-booking-settings', array( 'tab' => 'emails', 'zb_msg' => $msg, 'zb_err' => $ok ? null : 1 ) );
 	}
 
 	public static function h_run_cron() {
